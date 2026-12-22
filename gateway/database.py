@@ -52,3 +52,12 @@ def pending() -> list[str]:
     with closing(sqlite3.connect(DB_PATH)) as db:
         rows = db.execute("SELECT purchase_id FROM purchases WHERE status = 'ROLLBACK_PENDING'")
         return [row[0] for row in rows]
+
+
+def latest_purchase(user_id: int, ticket_id: int) -> tuple[str, str] | None:
+    with closing(sqlite3.connect(DB_PATH)) as db:
+        return db.execute("""
+            SELECT purchase_id, status FROM purchases
+            WHERE user_id = ? AND ticket_id = ?
+            ORDER BY rowid DESC LIMIT 1
+        """, (user_id, ticket_id)).fetchone()

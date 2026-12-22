@@ -1,9 +1,9 @@
 from typing import Literal
 
-from fastapi import APIRouter, Header, Response
+from fastapi import APIRouter, Header, Query, Response
 
 import service
-from dto.purchase import PurchaseRequest, PurchaseResult
+from dto.purchase import PurchaseRequest, PurchaseResult, PurchaseStatus
 
 router = APIRouter()
 
@@ -23,3 +23,12 @@ def purchase(
     response.headers["X-Purchase-Id"] = purchase_id
     response.headers["X-Debit-Attempts"] = str(attempts)
     return PurchaseResult()
+
+
+@router.get("/purchase/status")
+def purchase_status(
+    user_id: int = Query(gt=0, le=2**63 - 1),
+    ticket_id: int = Query(gt=0, le=2**63 - 1),
+) -> PurchaseStatus | None:
+    """Последняя покупка пользователя на мероприятие. До первой покупки возвращает null."""
+    return service.latest_status(user_id, ticket_id)

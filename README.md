@@ -13,7 +13,7 @@ docker compose ps
 
 | Сервис | Swagger UI | Методы |
 | --- | --- | --- |
-| Gateway | [localhost:8000/docs](http://localhost:8000/docs) | `POST /purchase` |
+| Gateway | [localhost:8000/docs](http://localhost:8000/docs) | `POST /purchase`, `GET /purchase/status` |
 | Wallet | [localhost:8001/docs](http://localhost:8001/docs) | `GET /users`, `POST /users`, `GET /balance/{user_id}`, `POST /debit`, `POST /credit`, `POST /refund` |
 | Tickets | [localhost:8002/docs](http://localhost:8002/docs) | `GET /tickets`, `POST /tickets`, `POST /tickets/restock`, `GET /available`, `POST /buy`, `POST /cancel` |
 
@@ -163,7 +163,9 @@ Gateway координирует покупку по схеме Saga. Кажды
 
 ### Проверка для отчёта
 
-Запустите из корня проекта в PowerShell. Каждый запуск [tests/rollback.py](tests/rollback.py) создаёт нового пользователя и концерт с двумя билетами. Скрипт читает журнал Gateway в режиме только для чтения, а баланс и остаток запрашивает по HTTP.
+Запустите из корня проекта в PowerShell. Каждый запуск [tests/rollback.py](tests/rollback.py) создаёт нового пользователя и концерт с двумя билетами. Скрипт получает статус, баланс и остаток через HTTP. Журнал SQLite читает сам Gateway внутри контейнера.
+
+Для ручной проверки подставьте ID из вывода скрипта в `GET http://localhost:8000/purchase/status?user_id=4&ticket_id=4`. Метод возвращает статус последней покупки этой пары и начало ID для поиска в логах. Если покупок ещё нет, ответ будет `null`.
 
 ```powershell
 docker compose up --build -d --wait
@@ -187,10 +189,10 @@ python tests/rollback.py --crash after-debit
 | Сбой после бронирования | 1500 ₽, 2 билета | 1500 ₽, 1 билет | 1500 ₽, 2 билета |
 | Сбой после оплаты | 1500 ₽, 2 билета | 1000 ₽, 1 билет | 1500 ₽, 2 билета |
 
-Для отчёта сохраните вывод теста и логи по ID из строки `purchase_id=...`. Вставьте сам UUID без префикса.
+Для отчёта сохраните вывод теста и отфильтруйте логи по значению после `log_prefix=`. Это начало UUID покупки.
 
 ```powershell
-docker compose logs --no-color --timestamps gateway wallet tickets | Select-String "вставьте_UUID_из_теста"
+docker compose logs --no-color --timestamps gateway wallet tickets | Select-String "вставьте_значение_log_prefix"
 ```
 
 Пример фрагментов логов при принудительном завершении Python-процесса Gateway после оплаты.

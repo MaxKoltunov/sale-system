@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import clients
 import database
+from dto.purchase import PurchaseStatus
 
 TICKET_PRICE = 500
 logger = logging.getLogger("uvicorn.error")
@@ -74,3 +75,12 @@ def purchase(
 
     logger.info("purchase_id=%s Покупка завершена, попыток /debit: %s", purchase_id, attempts)
     return purchase_id, attempts
+
+
+def latest_status(user_id: int, ticket_id: int) -> PurchaseStatus | None:
+    row = database.latest_purchase(user_id, ticket_id)
+    if row is None:
+        return None
+    purchase_id, status = row
+    # Для поиска в логах достаточно начала UUID. Полный ID используется для возвратов.
+    return PurchaseStatus(log_prefix=purchase_id[:13], status=status)

@@ -32,3 +32,8 @@ class DebitRequest(BaseModel):
 class ServiceResponse(BaseModel):
     status: Literal["success", "error"]
     message: str | None = None
+
+
+class PurchaseStatus(BaseModel):
+    log_prefix: str
+    status: str
