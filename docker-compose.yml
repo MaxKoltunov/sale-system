@@ -1,0 +1,45 @@
+services:
+  wallet:
+    build: ./wallet-service
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./wallet-service/data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/balance/1', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  tickets:
+    build: ./ticket-service
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./ticket-service/data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8002/available', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "8000:8000"
+    environment:
+      WALLET_URL: http://wallet:8001
+      TICKET_URL: http://tickets:8002
+    depends_on:
+      wallet:
+        condition: service_healthy
+      tickets:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/openapi.json', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
