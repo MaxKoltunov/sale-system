@@ -25,7 +25,7 @@ def restock(ticket_id: int, quantity: int) -> Ticket:
 
 
 def buy(ticket_id: int) -> None:
-    if not database.take_one(ticket_id):
+    if database.take_one(ticket_id) is None:
         if not database.exists(ticket_id):
             raise TicketError("Ticket not found")
         raise TicketError("Sold out")

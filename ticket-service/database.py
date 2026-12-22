@@ -1,7 +1,10 @@
+import logging
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from time import perf_counter
 
+logger = logging.getLogger("uvicorn.error")
 DB_PATH = Path(__file__).parent / "data" / "tickets.db"
 
 
@@ -53,14 +56,30 @@ def add_stock(ticket_id: int, quantity: int) -> dict | None:
         return dict(row) if row else None
 
 
-def take_one(ticket_id: int) -> bool:
-    # Уменьшаем остаток только при наличии хотя бы одного билета.
-    with closing(sqlite3.connect(DB_PATH)) as db, db:
-        result = db.execute("""
+def take_one(ticket_id: int) -> int | None:
+    """Вернуть остаток после продажи или None, если списать билет не удалось."""
+    with closing(sqlite3.connect(DB_PATH, timeout=3)) as db, db:
+        # SQLite допускает только одного писателя на всю базу билетов.
+        logger.info("ticket_id=%s Запрос блокировки записи SQLite", ticket_id)
+        started = perf_counter()
+        db.execute("BEGIN IMMEDIATE")
+        elapsed_ms = (perf_counter() - started) * 1000
+        logger.info("ticket_id=%s Блокировка получена за %.2f мс", ticket_id, elapsed_ms)
+
+        # Условие и списание выполняются вместе. Ноль в RETURNING — успех.
+        row = db.execute("""
             UPDATE tickets SET quantity = quantity - 1
             WHERE id = ? AND quantity > 0
-        """, (ticket_id,))
-        return result.rowcount == 1
+            RETURNING quantity
+        """, (ticket_id,)).fetchone()
+
+    # Выход из контекста db фиксирует транзакцию и снимает блокировку.
+    if row is None:
+        logger.info("ticket_id=%s Блокировка снята, списания нет", ticket_id)
+        return None
+
+    logger.info("ticket_id=%s Блокировка снята, билет продан, остаток=%s", ticket_id, row[0])
+    return row[0]
 
 
 def exists(ticket_id: int) -> bool:
