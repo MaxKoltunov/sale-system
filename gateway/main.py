@@ -1,14 +1,32 @@
 import logging
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+import database
+import service
 from clients import ServiceError
 from controller import router
 
-app = FastAPI(title="API Gateway")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    database.init_db()
+    stop = Event()
+    worker = Thread(target=service.recover, args=(stop,), daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=12)
+
+
+app = FastAPI(title="API Gateway", lifespan=lifespan)
 app.include_router(router)
 
 

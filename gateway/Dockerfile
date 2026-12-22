@@ -8,5 +8,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Копируем весь сервис вместе с модулями и пакетом dto.
 COPY . .
+RUN mkdir -p /app/data
 
 CMD ["python", "main.py"]

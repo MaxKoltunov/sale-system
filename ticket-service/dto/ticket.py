@@ -1,4 +1,5 @@
 from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -17,6 +18,11 @@ class RestockRequest(BaseModel, extra="forbid"):
 
 class BuyRequest(BaseModel):
     ticket_id: PositiveInt
+    purchase_id: UUID = Field(default_factory=uuid4)
+
+
+class CancelRequest(BaseModel, extra="forbid"):
+    purchase_id: UUID
 
 
 class Ticket(BaseModel):

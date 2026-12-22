@@ -50,3 +50,11 @@ def credit(user_id: int, amount: int) -> None:
     if not database.change_balance(user_id, amount):
         get_balance(user_id)
         raise WalletError("Balance limit exceeded")
+
+
+def refund(purchase_id: str) -> None:
+    amount = database.refund_once(purchase_id)
+    if amount is None:
+        logger.info("purchase_id=%s Возврат без изменения баланса", purchase_id)
+    else:
+        logger.info("purchase_id=%s Возвращено %s руб.", purchase_id, amount)

@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from time import perf_counter
+from typing import NamedTuple
 
 logger = logging.getLogger("uvicorn.error")
 DB_PATH = Path(__file__).parent / "data" / "tickets.db"
@@ -16,6 +17,18 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY,
                 event_name TEXT NOT NULL,
                 quantity INTEGER NOT NULL CHECK (quantity >= 0)
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_operations (
+                purchase_id TEXT PRIMARY KEY NOT NULL,
+                ticket_id INTEGER NOT NULL,
+                error TEXT
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS cancellations (
+                purchase_id TEXT PRIMARY KEY NOT NULL
             )
         """)
         # Повторный запуск не пополняет распроданные билеты.
@@ -56,8 +69,12 @@ def add_stock(ticket_id: int, quantity: int) -> dict | None:
         return dict(row) if row else None
 
 
-def take_one(ticket_id: int) -> int | None:
-    """Вернуть остаток после продажи или None, если списать билет не удалось."""
+class SaleResult(NamedTuple):
+    error: str | None
+    remaining: int | None = None
+
+
+def take_one(purchase_id: str, ticket_id: int) -> SaleResult:
     with closing(sqlite3.connect(DB_PATH, timeout=3)) as db, db:
         # SQLite допускает только одного писателя на всю базу билетов.
         logger.info("ticket_id=%s Запрос блокировки записи SQLite", ticket_id)
@@ -66,20 +83,54 @@ def take_one(ticket_id: int) -> int | None:
         elapsed_ms = (perf_counter() - started) * 1000
         logger.info("ticket_id=%s Блокировка получена за %.2f мс", ticket_id, elapsed_ms)
 
-        # Условие и списание выполняются вместе. Ноль в RETURNING — успех.
+        # Отмена может прийти раньше запоздавшего запроса /buy.
+        if db.execute("SELECT 1 FROM cancellations WHERE purchase_id = ?", (purchase_id,)).fetchone():
+            return SaleResult("Purchase cancelled")
+        previous = db.execute(
+            "SELECT ticket_id, error FROM ticket_operations WHERE purchase_id = ?", (purchase_id,)
+        ).fetchone()
+        if previous is not None:
+            return SaleResult(previous[1] if previous[0] == ticket_id else "Purchase ID conflict")
+
         row = db.execute("""
             UPDATE tickets SET quantity = quantity - 1
             WHERE id = ? AND quantity > 0
             RETURNING quantity
         """, (ticket_id,)).fetchone()
+        error = None
+        if row is None:
+            found = db.execute("SELECT 1 FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+            error = "Sold out" if found else "Ticket not found"
+        db.execute("""
+            INSERT INTO ticket_operations (purchase_id, ticket_id, error) VALUES (?, ?, ?)
+        """, (purchase_id, ticket_id, error))
 
-    # Выход из контекста db фиксирует транзакцию и снимает блокировку.
     if row is None:
         logger.info("ticket_id=%s Блокировка снята, списания нет", ticket_id)
-        return None
-
+        return SaleResult(error)
     logger.info("ticket_id=%s Блокировка снята, билет продан, остаток=%s", ticket_id, row[0])
-    return row[0]
+    return SaleResult(None, row[0])
+
+
+def cancel_once(purchase_id: str) -> int | None:
+    # Маркер отмены и возврат билета фиксируются одной транзакцией.
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
+        marker = db.execute(
+            "INSERT OR IGNORE INTO cancellations (purchase_id) VALUES (?)", (purchase_id,)
+        )
+        if not marker.rowcount:
+            return None
+        sale = db.execute("""
+            SELECT ticket_id FROM ticket_operations WHERE purchase_id = ? AND error IS NULL
+        """, (purchase_id,)).fetchone()
+        if sale is None:
+            return None
+        changed = db.execute("""
+            UPDATE tickets SET quantity = quantity + 1 WHERE id = ? AND quantity < ?
+        """, (sale[0], 2**63 - 1))
+        if not changed.rowcount:
+            raise RuntimeError("Cannot restore ticket")  # Откатится и маркер.
+        return sale[0]
 
 
 def exists(ticket_id: int) -> bool:

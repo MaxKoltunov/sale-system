@@ -21,6 +21,10 @@ class DebitRequest(WalletOperation, extra="forbid"):
     purchase_id: UUID = Field(default_factory=uuid4)
 
 
+class RefundRequest(BaseModel, extra="forbid"):
+    purchase_id: UUID
+
+
 class Balance(BaseModel):
     user_id: int
     balance: int

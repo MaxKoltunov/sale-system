@@ -86,10 +86,10 @@ def main():
     request(GATEWAY + "/purchase", {"ticket_id": 1}, 400)
     assert balance(1) == 1500 and quantities()[1] == 5
 
-    # Базовый уровень. Билет уже списан к моменту отказа кошелька.
+    # При отказе кошелька Gateway должен вернуть билет.
     poor = {"user_id": 3, "ticket_id": 1}
     assert request(GATEWAY + "/purchase", poor, 400)["message"] == "Insufficient funds"
-    assert balance(3) == 100 and quantities()[1] == 4
+    assert balance(3) == 100 and quantities()[1] == 5
     check_new_endpoints()
     print("OK")
 

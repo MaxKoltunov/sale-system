@@ -23,6 +23,11 @@ def init_db() -> None:
                 error TEXT
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS refunds (
+                purchase_id TEXT PRIMARY KEY NOT NULL
+            )
+        """)
         # При перезапуске не перезаписываем уже изменённые балансы.
         db.executemany(
             "INSERT OR IGNORE INTO users (id, balance) VALUES (?, ?)",
@@ -59,6 +64,9 @@ def debit_once(purchase_id: str, user_id: int, amount: int) -> DebitResult:
     # не могли оба принять одну и ту же операцию за новую.
     with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        # Если компенсация опередила /debit, позднее списание запрещено.
+        if db.execute("SELECT 1 FROM refunds WHERE purchase_id = ?", (purchase_id,)).fetchone():
+            return DebitResult("Purchase cancelled", True)
         previous = db.execute("""
             SELECT user_id, amount, error FROM debit_operations WHERE purchase_id = ?
         """, (purchase_id,)).fetchone()
@@ -92,3 +100,26 @@ def change_balance(user_id: int, delta: int) -> bool:
             WHERE id = ? AND balance + ? BETWEEN 0 AND ?
         """, (delta, user_id, delta, 2**63 - 1))
         return result.rowcount == 1
+
+
+def refund_once(purchase_id: str) -> int | None:
+    # Сумму и кошелёк берём только из фактического списания.
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
+        marker = db.execute(
+            "INSERT OR IGNORE INTO refunds (purchase_id) VALUES (?)", (purchase_id,)
+        )
+        if not marker.rowcount:
+            return None
+        debit = db.execute("""
+            SELECT user_id, amount FROM debit_operations
+            WHERE purchase_id = ? AND error IS NULL
+        """, (purchase_id,)).fetchone()
+        if debit is None:
+            return None
+        user_id, amount = debit
+        changed = db.execute("""
+            UPDATE users SET balance = balance + ? WHERE id = ? AND balance <= ?
+        """, (amount, user_id, 2**63 - 1 - amount))
+        if not changed.rowcount:
+            raise RuntimeError("Cannot refund payment")  # Откатится и маркер.
+        return amount

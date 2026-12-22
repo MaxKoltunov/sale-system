@@ -7,3 +7,4 @@ __pycache__/
 wallet-service/data/
 ticket-service/data/
 *.log
+gateway/data/

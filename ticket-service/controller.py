@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 import service
-from dto.ticket import BuyRequest, BuyResult, CreateTicketRequest, RestockRequest, Ticket
+from dto.ticket import BuyRequest, BuyResult, CancelRequest, CreateTicketRequest, RestockRequest, Ticket
 
 router = APIRouter()
 
@@ -29,5 +29,12 @@ def available() -> list[Ticket]:
 
 @router.post("/buy")
 def buy(order: BuyRequest) -> BuyResult:
-    service.buy(order.ticket_id)
+    service.buy(str(order.purchase_id), order.ticket_id)
+    return BuyResult()
+
+
+@router.post("/cancel")
+def cancel(operation: CancelRequest) -> BuyResult:
+    """Отменить бронирование по ID покупки. Повтор безопасен."""
+    service.cancel(str(operation.purchase_id))
     return BuyResult()

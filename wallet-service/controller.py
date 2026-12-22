@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Header, Path
 
 import service
-from dto.wallet import Balance, CreateUserRequest, DebitRequest, OperationResult, WalletOperation
+from dto.wallet import Balance, CreateUserRequest, DebitRequest, OperationResult, RefundRequest, WalletOperation
 
 router = APIRouter()
 
@@ -33,4 +33,11 @@ def debit(
 @router.post("/credit")
 def credit(operation: WalletOperation) -> OperationResult:
     service.credit(operation.user_id, operation.amount)
+    return OperationResult()
+
+
+@router.post("/refund")
+def refund(operation: RefundRequest) -> OperationResult:
+    """Вернуть деньги по ID покупки. Повтор безопасен."""
+    service.refund(str(operation.purchase_id))
     return OperationResult()

@@ -1,5 +1,9 @@
+import logging
+
 import database
 from dto.ticket import Ticket
+
+logger = logging.getLogger("uvicorn.error")
 
 
 class TicketError(Exception):
@@ -24,8 +28,19 @@ def restock(ticket_id: int, quantity: int) -> Ticket:
     return Ticket(**row)
 
 
-def buy(ticket_id: int) -> None:
-    if database.take_one(ticket_id) is None:
-        if not database.exists(ticket_id):
-            raise TicketError("Ticket not found")
-        raise TicketError("Sold out")
+def buy(purchase_id: str, ticket_id: int) -> None:
+    result = database.take_one(purchase_id, ticket_id)
+    if result.error:
+        raise TicketError(result.error)
+    if result.remaining is None:
+        logger.info("purchase_id=%s Повтор /buy, остаток не изменён", purchase_id)
+    else:
+        logger.info("purchase_id=%s ticket_id=%s Бронь подтверждена", purchase_id, ticket_id)
+
+
+def cancel(purchase_id: str) -> None:
+    ticket_id = database.cancel_once(purchase_id)
+    if ticket_id is None:
+        logger.info("purchase_id=%s Отмена без изменения остатка", purchase_id)
+    else:
+        logger.info("purchase_id=%s Возвращён билет ticket_id=%s", purchase_id, ticket_id)
