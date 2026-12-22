@@ -1,4 +1,5 @@
 from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
@@ -13,6 +14,11 @@ class CreateUserRequest(BaseModel, extra="forbid"):
 class WalletOperation(BaseModel):
     user_id: PositiveInt
     amount: PositiveInt
+
+
+class DebitRequest(WalletOperation, extra="forbid"):
+    # Прямые вызовы /debit без ID остаются самостоятельными операциями.
+    purchase_id: UUID = Field(default_factory=uuid4)
 
 
 class Balance(BaseModel):

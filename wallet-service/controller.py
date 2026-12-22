@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Header, Path
 
 import service
-from dto.wallet import Balance, CreateUserRequest, OperationResult, WalletOperation
+from dto.wallet import Balance, CreateUserRequest, DebitRequest, OperationResult, WalletOperation
 
 router = APIRouter()
 
@@ -22,8 +22,11 @@ def balance(user_id: int = Path(gt=0, le=2**63 - 1)) -> Balance:
 
 
 @router.post("/debit")
-def debit(operation: WalletOperation) -> OperationResult:
-    service.debit(operation.user_id, operation.amount)
+def debit(
+    operation: DebitRequest,
+    x_demo_timeout: bool = Header(False, description="Задержать первый ответ после списания"),
+) -> OperationResult:
+    service.debit(operation, demo_timeout=x_demo_timeout)
     return OperationResult()
 
 

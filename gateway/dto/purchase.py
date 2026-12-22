@@ -19,6 +19,7 @@ class BuyRequest(BaseModel):
 
 
 class DebitRequest(BaseModel):
+    purchase_id: str
     user_id: int
     amount: int
 
