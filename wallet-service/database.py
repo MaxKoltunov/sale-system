@@ -21,6 +21,19 @@ def init_db() -> None:
         )
 
 
+def get_users() -> list[dict]:
+    with closing(sqlite3.connect(DB_PATH)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute("SELECT id AS user_id, balance FROM users ORDER BY id")
+        return [dict(row) for row in rows]
+
+
+def insert_user(balance: int) -> int:
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
+        cursor = db.execute("INSERT INTO users (balance) VALUES (?)", (balance,))
+        return cursor.lastrowid
+
+
 def get_balance(user_id: int) -> int | None:
     with closing(sqlite3.connect(DB_PATH)) as db:
         row = db.execute("SELECT balance FROM users WHERE id = ?", (user_id,)).fetchone()

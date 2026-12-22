@@ -32,6 +32,36 @@ def balance(user_id):
     return request(f"{WALLET}/balance/{user_id}")["balance"]
 
 
+def check_new_endpoints():
+    user = request(WALLET + "/users", {"balance": 1000}, 201)
+    assert user["balance"] == 1000 and user in request(WALLET + "/users")
+    event = {"event_name": "Акустический концерт", "quantity": 1}
+    ticket = request(TICKETS + "/tickets", event, 201)
+    ticket_id = ticket["id"]
+    assert ticket == {"id": ticket_id, **event} and quantities()[ticket_id] == 1
+
+    order = {"user_id": user["user_id"], "ticket_id": ticket_id}
+    assert request(GATEWAY + "/purchase", order) == {"message": "Ticket purchased!"}
+    assert balance(user["user_id"]) == 500
+    assert ticket_id not in quantities()
+    assert {**ticket, "quantity": 0} in request(TICKETS + "/tickets")
+
+    # Пополняем дважды, чтобы проверить сложение с ненулевым остатком.
+    stock = {"ticket_id": ticket_id, "quantity": 2}
+    for expected in (2, 4):
+        assert request(TICKETS + "/tickets/restock", stock) == {**ticket, "quantity": expected}
+    assert quantities()[ticket_id] == 4
+
+    request(WALLET + "/users", {"balance": -1}, 400)
+    request(TICKETS + "/tickets", {**event, "event_name": "  "}, 400)
+    request(TICKETS + "/tickets", {**event, "quantity": -1}, 400)
+    request(TICKETS + "/tickets/restock", {**stock, "quantity": 0}, 400)
+    request(TICKETS + "/tickets/restock", {**stock, "quantity": 2**63 - 1}, 400)
+    missing = request(TICKETS + "/tickets/restock", {**stock, "ticket_id": 999}, 400)
+    assert missing["message"] == "Ticket not found"
+    assert quantities()[ticket_id] == 4
+
+
 def main():
     assert balance(1) == 2000 and balance(3) == 100
     assert quantities() == {1: 5, 2: 1, 3: 3}
@@ -60,6 +90,7 @@ def main():
     poor = {"user_id": 3, "ticket_id": 1}
     assert request(GATEWAY + "/purchase", poor, 400)["message"] == "Insufficient funds"
     assert balance(3) == 100 and quantities()[1] == 4
+    check_new_endpoints()
     print("OK")
 
 

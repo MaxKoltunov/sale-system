@@ -22,11 +22,35 @@ def init_db() -> None:
         )
 
 
-def get_available() -> list[dict]:
+def get_tickets(available_only: bool) -> list[dict]:
+    query = "SELECT id, event_name, quantity FROM tickets"
+    if available_only:
+        query += " WHERE quantity > 0"
     with closing(sqlite3.connect(DB_PATH)) as db:
         db.row_factory = sqlite3.Row
-        rows = db.execute("SELECT id, event_name, quantity FROM tickets WHERE quantity > 0 ORDER BY id")
+        rows = db.execute(query + " ORDER BY id")
         return [dict(row) for row in rows]
+
+
+def insert_ticket(event_name: str, quantity: int) -> int:
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
+        cursor = db.execute(
+            "INSERT INTO tickets (event_name, quantity) VALUES (?, ?)",
+            (event_name, quantity),
+        )
+        return cursor.lastrowid
+
+
+def add_stock(ticket_id: int, quantity: int) -> dict | None:
+    # Прибавляем билеты и получаем новый остаток одним запросом.
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
+        db.row_factory = sqlite3.Row
+        row = db.execute("""
+            UPDATE tickets SET quantity = quantity + ?
+            WHERE id = ? AND quantity <= ?
+            RETURNING id, event_name, quantity
+        """, (quantity, ticket_id, 2**63 - 1 - quantity)).fetchone()
+        return dict(row) if row else None
 
 
 def take_one(ticket_id: int) -> bool:

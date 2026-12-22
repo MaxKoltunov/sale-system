@@ -1,9 +1,19 @@
 from fastapi import APIRouter, Path
 
 import service
-from dto.wallet import Balance, OperationResult, WalletOperation
+from dto.wallet import Balance, CreateUserRequest, OperationResult, WalletOperation
 
 router = APIRouter()
+
+
+@router.get("/users")
+def users() -> list[Balance]:
+    return service.list_users()
+
+
+@router.post("/users", status_code=201)
+def create_user(user: CreateUserRequest) -> Balance:
+    return service.create_user(user.balance)
 
 
 @router.get("/balance/{user_id}")

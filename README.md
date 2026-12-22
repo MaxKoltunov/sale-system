@@ -14,10 +14,27 @@ docker compose ps
 | Сервис | Swagger UI | Методы |
 | --- | --- | --- |
 | Gateway | [localhost:8000/docs](http://localhost:8000/docs) | `POST /purchase` |
-| Wallet | [localhost:8001/docs](http://localhost:8001/docs) | `GET /balance/{user_id}`, `POST /debit`, `POST /credit` |
-| Tickets | [localhost:8002/docs](http://localhost:8002/docs) | `GET /available`, `POST /buy` |
+| Wallet | [localhost:8001/docs](http://localhost:8001/docs) | `GET /users`, `POST /users`, `GET /balance/{user_id}`, `POST /debit`, `POST /credit` |
+| Tickets | [localhost:8002/docs](http://localhost:8002/docs) | `GET /tickets`, `POST /tickets`, `POST /tickets/restock`, `GET /available`, `POST /buy` |
 
 При первом запуске создаются пользователи с балансами 2000, 500 и 100 рублей для ID 1, 2 и 3 соответственно. На рок-концерт (ID 1) есть пять билетов, на вечер джаза (ID 2) один, на симфонический концерт (ID 3) три. Цена любого билета задана в `gateway/service.py` и составляет 500 рублей.
+
+## Управление пользователями и билетами
+
+Отправляйте запросы напрямую в Wallet и Tickets. Gateway по-прежнему отвечает только за покупку.
+
+| Действие | Запрос | Пример JSON |
+| --- | --- | --- |
+| Посмотреть пользователей и балансы | `GET http://localhost:8001/users` | — |
+| Создать пользователя | `POST http://localhost:8001/users` | `{"balance": 1500}` |
+| Пополнить баланс | `POST http://localhost:8001/credit` | `{"user_id": 1, "amount": 500}` |
+| Посмотреть все концерты, включая распроданные | `GET http://localhost:8002/tickets` | — |
+| Создать концерт | `POST http://localhost:8002/tickets` | `{"event_name": "Вечер блюза", "quantity": 10}` |
+| Добавить билеты на существующий концерт | `POST http://localhost:8002/tickets/restock` | `{"ticket_id": 2, "quantity": 5}` |
+
+При создании сервис возвращает HTTP 201 и объект с новым идентификатором. Для покупки используйте `user_id` из ответа Wallet и передайте `id` концерта в поле `ticket_id`. Чтобы создать кошелёк с нулевым балансом, отправьте `{}`.
+
+При создании концерта допускается нулевой остаток. Для пополнения укажите положительное целое число. Если осталось два билета и добавить пять, сервис вернёт обновлённый концерт с семью билетами. В `GET /available` видны только концерты с положительным остатком.
 
 ## Демонстрация через Postman
 
@@ -38,7 +55,7 @@ docker compose logs --no-color > sale-system.log
 
 ## Автоматическая проверка
 
-Вместо ручного сценария на свежих базах можно выполнить `python tests/smoke.py` с компьютера, пока контейнеры запущены. Требуется только Python 3. Скрипт проверяет все шесть методов, коды ответов, изменения баланса и количества билетов. Он меняет тестовые данные.
+Вместо ручного сценария на свежих базах можно выполнить `python tests/smoke.py` с компьютера, пока контейнеры запущены. Требуется только Python 3. Скрипт проверяет все 11 методов, коды ответов, изменения баланса и количества билетов. Он меняет тестовые данные.
 
 Для остановки выполните `docker compose down`. Файлы `wallet-service/data/wallets.db` и `ticket-service/data/tickets.db` сохранятся на компьютере. Чтобы повторить демонстрацию с начала, после остановки переместите обе базы в резервную папку и снова запустите Compose.
 

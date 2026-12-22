@@ -1,8 +1,18 @@
 import database
+from dto.wallet import Balance
 
 
 class WalletError(Exception):
     pass
+
+
+def list_users() -> list[Balance]:
+    return [Balance(**row) for row in database.get_users()]
+
+
+def create_user(balance: int) -> Balance:
+    user_id = database.insert_user(balance)
+    return Balance(user_id=user_id, balance=balance)
 
 
 def get_balance(user_id: int) -> int:
